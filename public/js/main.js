@@ -86,6 +86,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
+    // "Generar Nueva Llave" box in the documentation tab.
+    window.createNewKey = async function () {
+        const input = document.getElementById('docs-new-key-name');
+        const name = input ? input.value.trim() : '';
+        if (!name) return showToast('Ingresa un nombre para la llave', 'error');
+        const { createKey } = await import('./auth.js');
+        await createKey(name);
+        input.value = '';
+    };
+
     window.closeModal = function () {
         const modal = document.getElementById('create-modal-overlay');
         if (modal) modal.classList.remove('active');

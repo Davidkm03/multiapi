@@ -1,4 +1,4 @@
-import { showToast } from './utils.js';
+import { showToast, escapeHtml } from './utils.js';
 
 let systemPrompt = null;
 const conversationHistory = [];
@@ -152,7 +152,7 @@ export async function sendMessage() {
                             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
                             <polyline points="22 4 12 14.01 9 11.01"></polyline>
                         </svg>
-                        <span>¡Workflow "${workflow.name || 'Automatización'}" creado!</span>
+                        <span>¡Workflow "${escapeHtml(workflow.name || 'Automatización')}" creado!</span>
                     </div>
                     <p style="margin-top: 10px; color: var(--text-muted); font-size: 0.9rem;">
                         Abriendo el editor visual...
@@ -291,10 +291,15 @@ function renderMarkdown(element, text) {
     // Check for code blocks (including JSON)
     const codeBlockRegex = /```(\w+)?\n?([\s\S]*?)```/g;
 
-    let html = text;
+    // Escape the model's text first so it can never inject HTML or scripts;
+    // the markdown below only adds tags we build ourselves.
+    let html = escapeHtml(text);
 
     // Replace code blocks first
-    html = html.replace(codeBlockRegex, (match, lang, code) => {
+    html = html.replace(codeBlockRegex, (match, lang, escapedSource) => {
+        const code = escapedSource
+            .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'").replace(/&amp;/g, '&');
         const language = lang || 'code';
         const isJson = language.toLowerCase() === 'json';
 
@@ -314,10 +319,7 @@ function renderMarkdown(element, text) {
             }
         }
 
-        const escapedCode = code
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
+        const escapedCode = escapedSource;
 
         let codeHtml = `
             <div class="code-block" style="background: #1a1a2e; border-radius: 8px; margin: 10px 0; overflow: hidden; border: 1px solid var(--border);">

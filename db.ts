@@ -1,29 +1,34 @@
 import { Database } from "bun:sqlite";
+import { config } from "./lib/config";
 
-const db = new Database("database.sqlite");
+export function openDatabase(path: string = config.databasePath) {
+    const db = new Database(path);
+    db.run("PRAGMA journal_mode = WAL");
 
-// Inicializar tabla de KEYS
-db.run(`
-  CREATE TABLE IF NOT EXISTS api_keys (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    key TEXT UNIQUE NOT NULL,
-    name TEXT NOT NULL,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    last_used_at DATETIME,
-    usage_count INTEGER DEFAULT 0
-  )
-`);
-
-// Inicializar tabla de WORKFLOWS (Tu propio n8n)
-db.run(`
-    CREATE TABLE IF NOT EXISTS workflows (
+    db.run(`
+      CREATE TABLE IF NOT EXISTS api_keys (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        key TEXT UNIQUE NOT NULL,
         name TEXT NOT NULL,
-        description TEXT,
-        steps_json TEXT NOT NULL, -- Guardaremos el array de pasos como JSON string
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    )
-`);
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        last_used_at DATETIME,
+        usage_count INTEGER DEFAULT 0
+      )
+    `);
+
+    // Workflows ("your own n8n"): steps are stored as a JSON string.
+    db.run(`
+        CREATE TABLE IF NOT EXISTS workflows (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            description TEXT,
+            steps_json TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    `);
+
+    return db;
+}
 
 export interface ApiKey {
     id: number;
@@ -34,80 +39,74 @@ export interface ApiKey {
     usage_count: number;
 }
 
-export const dbManager = {
-    // --- API KEYS ---
-    createKey: (name: string): ApiKey => {
-        const key = `sk-multi-${crypto.randomUUID().split('-')[0]}${crypto.randomUUID().split('-')[1]}`;
-        const query = db.query(`INSERT INTO api_keys (key, name) VALUES ($key, $name) RETURNING *`);
-        return query.get({ $key: key, $name: name }) as ApiKey;
-    },
+export interface Workflow {
+    id: number;
+    name: string;
+    description: string | null;
+    steps: unknown[];
+    created_at: string;
+}
 
-    listKeys: (): ApiKey[] => {
-        return db.query("SELECT * FROM api_keys ORDER BY created_at DESC").all() as ApiKey[];
-    },
+/** 32 random bytes, URL-safe: "sk-multi-" + 43 characters. */
+export function generateKey(): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    return 'sk-multi-' + Buffer.from(bytes).toString('base64url');
+}
 
-    deleteKey: (id: number) => {
-        db.run("DELETE FROM api_keys WHERE id = ?", [id]);
-    },
+export function createDbManager(db: Database) {
+    return {
+        // --- API KEYS ---
+        createKey(name: string): ApiKey {
+            return db.query(`INSERT INTO api_keys (key, name) VALUES ($key, $name) RETURNING *`)
+                .get({ $key: generateKey(), $name: name }) as ApiKey;
+        },
 
-    validateAndTrack: (key: string): boolean => {
-        const record = db.query("SELECT id FROM api_keys WHERE key = $key").get({ $key: key });
-        if (record) {
-            db.run("UPDATE api_keys SET usage_count = usage_count + 1, last_used_at = CURRENT_TIMESTAMP WHERE key = ?", [key]);
-            return true;
-        }
-        return false;
-    },
+        listKeys(): ApiKey[] {
+            return db.query("SELECT * FROM api_keys ORDER BY created_at DESC").all() as ApiKey[];
+        },
 
-    // --- WORKFLOWS ENGINE (DATABASE LEVEL) ---
-    createWorkflow: (name: string, description: string, steps: any[]) => {
-        const query = db.query('INSERT INTO workflows (name, description, steps_json) VALUES ($name, $desc, $steps) RETURNING id');
-        return query.get({
-            $name: name,
-            $desc: description,
-            $steps: JSON.stringify(steps)
-        });
-    },
+        /** Returns true when a key was deleted. */
+        deleteKey(id: number): boolean {
+            return db.run("DELETE FROM api_keys WHERE id = ?", [id]).changes > 0;
+        },
 
+        /** Returns the key's id when valid (and counts the use), otherwise null. */
+        validateAndTrack(key: string): number | null {
+            const row = db.query("SELECT id FROM api_keys WHERE key = ?").get(key) as { id: number } | null;
+            if (!row) return null;
+            db.run("UPDATE api_keys SET usage_count = usage_count + 1, last_used_at = CURRENT_TIMESTAMP WHERE id = ?", [row.id]);
+            return row.id;
+        },
 
+        // --- WORKFLOWS ---
+        createWorkflow(name: string, description: string, steps: unknown[]): { id: number } {
+            return db.query('INSERT INTO workflows (name, description, steps_json) VALUES ($name, $desc, $steps) RETURNING id')
+                .get({ $name: name, $desc: description, $steps: JSON.stringify(steps) }) as { id: number };
+        },
 
-    // --- API KEYS ---
-    createApiKey: (name: string) => {
-        const key = 'sk-bun-' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-        db.run('INSERT INTO api_keys (key, name) VALUES (?, ?)', [key, name]);
-        return { key, name };
-    },
+        listWorkflows(): Workflow[] {
+            const rows = db.query('SELECT * FROM workflows ORDER BY created_at DESC').all() as any[];
+            return rows.map(r => ({ ...r, steps: safeParse(r.steps_json) }));
+        },
 
-    listApiKeys: () => {
-        return db.query('SELECT id, name, key, created_at, last_used_at, usage_count FROM api_keys ORDER BY created_at DESC').all();
-    },
+        getWorkflow(id: number): Workflow | null {
+            const row = db.query('SELECT * FROM workflows WHERE id = ?').get(id) as any;
+            return row ? { ...row, steps: safeParse(row.steps_json) } : null;
+        },
 
-    deleteApiKey: (id: number) => {
-        db.run('DELETE FROM api_keys WHERE id = ?', [id]);
-    },
+        deleteWorkflow(id: number): boolean {
+            return db.run('DELETE FROM workflows WHERE id = ?', [id]).changes > 0;
+        },
+    };
+}
 
-    validateApiKey: (key: string) => {
-        const row = db.query('SELECT * FROM api_keys WHERE key = ?').get(key) as any;
-        if (row) {
-            // Update usage stats (async fire & forget)
-            db.run('UPDATE api_keys SET last_used_at = CURRENT_TIMESTAMP, usage_count = usage_count + 1 WHERE id = ?', [row.id]);
-            return true;
-        }
-        return false;
-    },
-
-    // --- WORKFLOWS ---
-    listWorkflows: () => {
-        const rows = db.query('SELECT * FROM workflows ORDER BY created_at DESC').all();
-        return rows.map((r: any) => ({
-            ...r,
-            steps: JSON.parse(r.steps_json)
-        }));
-    },
-
-    getWorkflow: (id: number) => {
-        const row = db.query('SELECT * FROM workflows WHERE id = ?').get(id) as any;
-        if (!row) return null;
-        return { ...row, steps: JSON.parse(row.steps_json) };
+function safeParse(json: string): unknown[] {
+    try {
+        const value = JSON.parse(json);
+        return Array.isArray(value) ? value : [];
+    } catch {
+        return [];
     }
-};
+}
+
+export const dbManager = createDbManager(openDatabase());
