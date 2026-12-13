@@ -1,5 +1,5 @@
 import type { ChatMessage } from '../types';
-import { groqService } from './groq';
+import { textRouter } from './registry';
 
 // System prompt for workflow generation
 const WORKFLOW_SYSTEM_PROMPT = `Eres un experto en automatización y creación de workflows para n8n. 
@@ -86,7 +86,7 @@ export async function* generateWorkflow(userRequest: string): AsyncGenerator<str
 
     console.log('[WorkflowGen] Generating workflow for:', userRequest.substring(0, 50));
 
-    for await (const chunk of groqService.chat(messages)) {
+    for await (const chunk of textRouter.route(messages).stream) {
         yield chunk;
     }
 }
@@ -97,7 +97,7 @@ export function extractWorkflowJson(response: string): object | null {
         // Try to find JSON in code block
         const jsonMatch = response.match(/```json\s*([\s\S]*?)```/);
         if (jsonMatch) {
-            return JSON.parse(jsonMatch[1].trim());
+            return JSON.parse((jsonMatch[1] ?? '').trim());
         }
 
         // Try to find raw JSON

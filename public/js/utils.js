@@ -41,3 +41,15 @@ export function switchTab(tabName) {
 // Update global utils with switchTab
 window.__chatUtils.switchTab = switchTab;
 
+
+// Escapes text before inserting it into innerHTML.
+export function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+    ));
+}
+
+// Headers for admin-only endpoints (keys and workflows).
+export function adminHeaders(extra = {}) {
+    return { ...extra, 'X-Admin-Secret': sessionStorage.getItem('admin_secret') || '' };
+}

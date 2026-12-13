@@ -1,8 +1,9 @@
 
 // Script para probar la creación y ejecución de una automatización
-// Ejecutar con: bun run test/create_flow.ts
+// Ejecutar con: ADMIN_SECRET=... bun run scripts/create_flow.ts
 
-const API_URL = 'http://localhost:3000/api';
+const API_URL = process.env.API_URL || 'http://localhost:3000/api';
+const adminHeaders = { 'Content-Type': 'application/json', 'X-Admin-Secret': process.env.ADMIN_SECRET || '' };
 
 async function main() {
     console.log('🏗️ Creando Workflow de Prueba: "Gatos Espaciales"...');
@@ -36,11 +37,11 @@ async function main() {
     // 1. Crear
     const createRes = await fetch(`${API_URL}/workflows`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: adminHeaders,
         body: JSON.stringify(workflow)
     });
 
-    const createData = await createRes.json();
+    const createData = await createRes.json() as { success?: boolean; id?: number };
     console.log('✅ Resultado Creación:', createData);
 
     if (createData.success && createData.id) {
@@ -50,11 +51,11 @@ async function main() {
         // 2. Ejecutar
         const runRes = await fetch(`${API_URL}/workflows/${id}/run`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders,
             body: JSON.stringify({ input: "Inicio" })
         });
 
-        const runData = await runRes.json();
+        const runData = await runRes.json() as { output?: string };
         console.log('✅ Resultado Ejecución:', runData);
         console.log('\n✨ Output Final (Probablemente la imagen generada):');
         console.log(runData.output);

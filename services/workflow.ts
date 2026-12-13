@@ -1,7 +1,25 @@
 import type { ChatMessage } from '../types';
 import { dbManager } from '../db';
-import { groqService } from './groq';
 import { imageService } from './images';
+import { textRouter } from './registry';
+import { config } from '../lib/config';
+import { assertPublicUrl } from '../lib/security';
+
+/** Fetches a URL without following redirects to private addresses (max 3 hops). */
+async function safeFetch(rawUrl: string, init: RequestInit): Promise<Response> {
+    let url = rawUrl;
+    for (let hop = 0; hop < 4; hop++) {
+        if (!config.allowPrivateHttp) await assertPublicUrl(url);
+        const response = await fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+        const location = response.headers.get('location');
+        if (response.status >= 300 && response.status < 400 && location) {
+            url = new URL(location, url).toString();
+            continue;
+        }
+        return response;
+    }
+    throw new Error('Too many redirects');
+}
 
 interface WorkflowStep {
     id: string;
@@ -68,6 +86,10 @@ export const workflowEngine = {
     },
 
     async runSteps(steps: any[], initialContext: string) {
+        if (!Array.isArray(steps)) throw new Error('Steps must be an array');
+        if (steps.length > config.maxWorkflowSteps) {
+            throw new Error(`Too many steps (max ${config.maxWorkflowSteps})`);
+        }
         // Context can be a string or object depending on the step type
         let context: any = initialContext;
 
@@ -91,6 +113,9 @@ export const workflowEngine = {
                             break;
                         }
 
+                        if (!config.enableCodeSteps) {
+                            throw new Error('Code steps are disabled on this server. Set ENABLE_CODE_STEPS=true to allow them (they run JavaScript on the server).');
+                        }
                         console.log('[Code] Executing JavaScript...');
                         const codeInput = typeof context === 'string' ? { input: context } : context;
                         const codeResult = executeCode(jsCode, codeInput);
@@ -112,7 +137,7 @@ export const workflowEngine = {
                         const messages: ChatMessage[] = [{ role: 'user', content: prompt }];
                         let responseText = '';
 
-                        for await (const chunk of groqService.chat(messages)) {
+                        for await (const chunk of textRouter.route(messages).stream) {
                             responseText += chunk;
                         }
                         context = responseText;
@@ -138,7 +163,7 @@ export const workflowEngine = {
                     case 'http':
                         // HTTP Request with dynamic URL support
                         let url = step.url || step.params?.url || '';
-                        const method = step.method || step.params?.method || 'GET';
+                        const method = String(step.method || step.params?.method || 'GET').toUpperCase();
 
                         if (!url) {
                             console.warn('[HTTP] Missing URL, skipping');
@@ -161,7 +186,7 @@ export const workflowEngine = {
                             requestOptions.body = body;
                         }
 
-                        const resp = await fetch(url, requestOptions);
+                        const resp = await safeFetch(url, requestOptions);
 
                         if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
 
@@ -176,7 +201,8 @@ export const workflowEngine = {
                         break;
 
                     case 'delay':
-                        const seconds = step.seconds || step.params?.seconds || 5;
+                        const requested = Number(step.seconds ?? step.params?.seconds ?? (step.params?.ms ? step.params.ms / 1000 : 5));
+                        const seconds = Math.min(Math.max(Number.isFinite(requested) ? requested : 5, 0), config.maxDelaySeconds);
                         const ms = seconds * 1000;
                         console.log(`[Delay] Waiting ${seconds}s...`);
                         await new Promise(r => setTimeout(r, ms));

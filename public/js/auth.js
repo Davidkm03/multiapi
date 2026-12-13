@@ -1,4 +1,4 @@
-import { showToast } from './utils.js';
+import { showToast, escapeHtml } from './utils.js';
 
 let ADMIN_SECRET = sessionStorage.getItem('admin_secret') || null;
 
@@ -22,7 +22,7 @@ async function testAuth(secret) {
         const res = await fetch('/api/keys', {
             headers: { 'X-Admin-Secret': secret }
         });
-        return res.status !== 401;
+        return res.ok;
     } catch (e) {
         return false;
     }
@@ -86,15 +86,15 @@ function renderKeysList(keys) {
     listEl.innerHTML = keys.map(k => `
         <div class="key-item">
             <div class="key-info">
-                <h3>${k.name}</h3>
+                <h3>${escapeHtml(k.name)}</h3>
                 <div class="key-meta">
                     <span>Uses: ${k.usage_count}</span>
                     <span>Created: ${new Date(k.created_at).toLocaleDateString()}</span>
                 </div>
             </div>
             <div style="display: flex; gap: 1rem; align-items: center;">
-                <div class="key-value-blur code-copy" data-key="${k.key}" title="Click to copy">${k.key}</div>
-                <button class="delete-btn" data-id="${k.id}">
+                <div class="key-value-blur code-copy" data-key="${escapeHtml(k.key)}" title="Click to copy">${escapeHtml(k.key)}</div>
+                <button class="delete-btn" data-id="${Number(k.id)}">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </div>

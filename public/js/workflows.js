@@ -1,11 +1,11 @@
-import { showToast } from './utils.js';
+import { showToast, escapeHtml, adminHeaders } from './utils.js';
 
 export async function fetchWorkflows() {
     const listEl = document.getElementById('workflows-list');
     if (!listEl) return;
 
     try {
-        const res = await fetch('/api/workflows');
+        const res = await fetch('/api/workflows', { headers: adminHeaders() });
         if (!res.ok) throw new Error('Failed to load');
 
         const flows = await res.json();
@@ -39,13 +39,13 @@ function renderWorkflows(flows) {
             <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                 <div class="key-info">
                     <h3 style="font-size: 1.1rem; color: var(--primary); display: flex; align-items: center; gap: 0.5rem;">
-                    > ${flow.name}
+                    > ${escapeHtml(flow.name)}
                     </h3>
                     <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0.25rem;">
-                        ${flow.description || 'No description'}
+                        ${escapeHtml(flow.description || 'No description')}
                     </p>
                 </div>
-                <button class="primary-btn" onclick="runWorkflow(${flow.id})" style="padding: 0.5rem 1rem; font-size: 0.85rem;">
+                <button class="primary-btn" onclick="runWorkflow(${Number(flow.id)})" style="padding: 0.5rem 1rem; font-size: 0.85rem;">
                     Run
                 </button>
             </div>
@@ -57,7 +57,7 @@ function renderWorkflows(flows) {
                         <div style="background: var(--bg-element); border: 1px solid var(--border); padding: 4px 8px; border-radius: 4px; font-size: 0.8rem; display: flex; align-items: center; gap: 4px;">
                             <span style="color: var(--text-muted);">${idx + 1}.</span>
                             ${getStepIcon(step.type)} 
-                            <span style="font-weight: 500;">${step.type.toUpperCase()}</span>
+                            <span style="font-weight: 500;">${escapeHtml(String(step.type || '').toUpperCase())}</span>
                         </div>
                         ${idx < flow.steps.length - 1 ? '<span style="color: var(--border);">→</span>' : ''}
                     `).join('')}
@@ -96,9 +96,12 @@ function showResultModal(content, isError = false) {
         // Check for markdown images in text
         const imgRegex = /!\[(.*?)\]\((.*?)\)/g;
         if (typeof content === 'string' && content.match(imgRegex)) {
-            const html = content.replace(imgRegex, (match, alt, src) => {
+            // Escape everything first, then turn only safe image links back into <img>.
+            const html = escapeHtml(content).replace(imgRegex, (match, alt, src) => {
+                const safeSrc = /^(data:image\/|https:\/\/)/.test(src) ? src : '';
+                if (!safeSrc) return match;
                 return `<div style="margin: 10px 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;">
-                    <img src="${src}" alt="${alt}" style="max-width: 100%; display: block;">
+                    <img src="${safeSrc}" alt="${alt}" style="max-width: 100%; display: block;">
                 </div>`;
             });
             // Si hay texto + imagen, usamos innerHTML
@@ -128,7 +131,7 @@ window.runWorkflow = async function (id) {
     try {
         const res = await fetch(`/api/workflows/${id}/run`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: adminHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({ input: "Manual Trigger via Dashboard" })
         });
 

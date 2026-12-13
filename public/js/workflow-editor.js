@@ -418,7 +418,7 @@ window.saveWorkflow = async function () {
     try {
         const res = await fetch('/api/workflows', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': sessionStorage.getItem('admin_secret') || '' },
             body: JSON.stringify({
                 name: name,
                 description: `Creado visualmente (${steps.length} pasos)`,
@@ -453,7 +453,7 @@ window.executeWorkflow = async function () {
         // We'll execute directly without saving first
         const res = await fetch('/api/workflows/execute-direct', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': sessionStorage.getItem('admin_secret') || '' },
             body: JSON.stringify({ steps: steps, input: 'Visual Editor Trigger' })
         });
 
