@@ -17,13 +17,21 @@ export async function verifyAuth(onSuccess) {
     }
 }
 
+// Returns true when the secret works. Server messages (e.g. admin disabled) go to lastAuthError.
+let lastAuthError = '';
 async function testAuth(secret) {
+    lastAuthError = '';
     try {
         const res = await fetch('/api/keys', {
             headers: { 'X-Admin-Secret': secret }
         });
+        if (!res.ok && res.status !== 401) {
+            const body = await res.json().catch(() => ({}));
+            lastAuthError = body.error || `Error ${res.status}`;
+        }
         return res.ok;
     } catch (e) {
+        lastAuthError = 'No se pudo conectar con el servidor';
         return false;
     }
 }
@@ -46,6 +54,7 @@ export function initAuth(onLoginSuccess) {
                 setTimeout(() => loginScreen.style.display = 'none', 300);
                 if (onLoginSuccess) onLoginSuccess();
             } else {
+                if (lastAuthError) loginError.textContent = lastAuthError;
                 loginError.style.display = 'block';
                 loginForm.reset();
             }

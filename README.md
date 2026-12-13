@@ -68,7 +68,7 @@ Todo se configura en `.env` (mira `.env.example`).
 | --- | --- | --- |
 | `ADMIN_SECRET` | vacío | Obligatorio para el panel, las llaves y los workflows. Mínimo 12 caracteres. |
 | `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `SAMBANOVA_API_KEY` | vacío | Los proveedores sin llave se saltan. |
-| `*_MODEL` | ver `lib/config.ts` | Cambia el modelo de cada proveedor sin tocar código. |
+| `*_MODEL` | ver `lib/config.ts` (gpt-oss-120b, gemini-2.5-flash, openrouter/free) | Cambia el modelo de cada proveedor sin tocar código. |
 | `ALLOWED_ORIGINS` | `*` | Orígenes permitidos por CORS, separados por coma. |
 | `RATE_LIMIT_PER_MINUTE` | `30` | Peticiones por minuto por llave. |
 | `ENABLE_CODE_STEPS` | `false` | Los pasos `code` ejecutan JavaScript **en el servidor**. |

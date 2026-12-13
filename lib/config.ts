@@ -37,10 +37,10 @@ export const config = {
     maxWorkflowSteps: int('MAX_WORKFLOW_STEPS', 50),
 
     models: {
-        groq: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+        groq: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
         cerebras: process.env.CEREBRAS_MODEL || 'gpt-oss-120b',
         gemini: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
-        openrouter: process.env.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free',
-        sambanova: process.env.SAMBANOVA_MODEL || 'Meta-Llama-3.3-70B-Instruct',
+        openrouter: process.env.OPENROUTER_MODEL || 'openrouter/free',
+        sambanova: process.env.SAMBANOVA_MODEL || 'gpt-oss-120b',
     },
 };
